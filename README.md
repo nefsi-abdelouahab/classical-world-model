@@ -14,7 +14,7 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 
 ## Status
 
-🚧 **Setup stage.** The repository structure and tooling are in place; no code yet.
+🚧 **In progress.** The Pong environment is done; data collection and models come next.
 
 ## How it works
 
@@ -33,7 +33,6 @@ The planned experiments are listed in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)
 ```
 classical-world-model/
 ├── src/world_model/       # library code: environment, data collection, models, rollout, metrics
-├── experiments/configs/   # one config file per experiment
 ├── notebooks/             # exploration and figures
 ├── app/                   # Streamlit demo: real game vs imagined game, side by side
 ├── tests/                 # unit tests
