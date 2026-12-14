@@ -14,7 +14,7 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 
 ## Status
 
-🚧 **In progress.** The Pong environment is done; data collection and models come next.
+🚧 **In progress.** The Pong environment and data recording are done; the models come next.
 
 ## How it works
 

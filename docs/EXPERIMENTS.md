@@ -15,8 +15,27 @@ Defined in `src/world_model/env.py`.
 - **Ball speeds are split in two ranges.** Training data uses only `0.010 – 0.020` per step;
   `0.025 – 0.030` never appears in training and is reserved for experiment E3.
 
-During data collection the paddles follow the ball with added randomness, and sometimes move at
-random, so the data includes misses and varied situations.
+## Data
+
+Recorded by `src/world_model/data.py`:
+
+```bash
+python -m world_model.data --episodes 2000 --seed 0 --out data/raw/episodes.npz
+```
+
+- **Policy.** Each paddle aims at the ball height plus Gaussian noise (std `0.05`). With a chance
+  of `0.02` per step it starts a *lapse*: for about 15 steps (geometric length) it moves at random.
+  Without lapses the paddles almost never miss, and the data would lack misses and odd states.
+- **Rows.** One row per step: `state`, `action` (left move, right move), `next_state`. Models learn
+  `next_state - state`.
+- **Split.** 20 % of the **episodes** are held out for testing, chosen at random from the seed.
+  Rows of one episode are never split between train and test.
+- **Reproducible.** The seed drives separate random streams for the game, the policy and the
+  split, so the file can be rebuilt exactly and is never committed.
+
+The run with seed 0 gave 2,000 episodes and 997,283 rows. Episode length had a median of 418
+steps (min 27, max 1,000), and 78.3 % of episodes ended with a miss. 400 episodes are held out
+for testing.
 
 ## Main metric
 
