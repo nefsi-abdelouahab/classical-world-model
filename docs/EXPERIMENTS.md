@@ -65,6 +65,25 @@ thresholds, to check that the conclusions do not depend on this choice.
 - Gradient Boosting (LightGBM)
 - Small neural network (reference only)
 
+## Single-step baseline
+
+Trained and scored by `src/world_model/train.py` (`python -m world_model.train`) on the seed-0
+data: 796,459 training rows, 200,824 test rows. Every model predicts `next_state - state` from
+the state and both paddle moves. Errors are on the test episodes, in field units; the full table
+is `results/single_step.csv`.
+
+| Model | Ball position error, mean | median | 99th pct | max | Velocity RMSE | Fit time |
+|---|---|---|---|---|---|---|
+| Linear regression | 0.00049 | 0.00027 | 0.0081 | 0.038 | 0.0023 | 0.6 s |
+| k-NN (k = 5) | 0.00097 | 0.00065 | 0.0079 | 0.036 | 0.0020 | 1.9 s |
+| Random Forest | 0.00027 | 0.00014 | 0.0030 | 0.031 | 0.0011 | 29.6 s |
+| LightGBM | 0.00010 | 0.00004 | 0.0020 | 0.029 | 0.0007 | 59.8 s |
+
+On one step every model is far below the `0.05` horizon threshold, so this table cannot rank
+the models on what matters. It shows where the rollout will be tested: the largest errors
+(0.03 – 0.04) are rare, and the velocity errors, small as they are, are fed back at every
+imagined step. Whether LightGBM's single-step lead survives a long rollout is experiment E5.
+
 ## Findings
 
 *To be filled in as experiments complete.*
