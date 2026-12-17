@@ -142,4 +142,27 @@ change, so any change in them is model error.
 - **This is what ends the trees' rollouts**, not a wrong direction: 95–96 % of their rollouts end
   with the imagined ball still going the right way.
 
+### E2: training data size
+
+Run by `src/world_model/data_size.py` (`python -m world_model.data_size`, about 30 minutes):
+each model trained on 50, 100, 200, 400, 800 and 1,600 training episodes, nested (a bigger
+subset only adds episodes), 3 random draws per size below 1,600, all scored on the same test
+episodes and 1,000 rollout start states. Table: `results/data_size.csv`; analysis in
+`notebooks/05_data_size.ipynb`. Values are means over the repeats.
+
+| Model | Median horizon at 50 / 200 / 800 / 1,600 episodes | Speed bias at a paddle bounce, 50 → 1,600 episodes |
+|---|---|---|
+| Linear regression | 14.3 / 14.0 / 14.0 / 14.0 | −8.5 % → −8.6 % |
+| k-NN | 21.7 / 32.7 / 38.3 / 41.0 | −20.2 % → −39.0 % |
+| Random Forest | 28.0 / 43.0 / 49.7 / 52.0 | −29.3 % → −29.3 % (−40.8 % at 200) |
+| LightGBM | 52.3 / 56.0 / 63.7 / 71.0 | −22.5 % → −12.8 % |
+
+- **More data helps every model except linear regression**, whose limit is its form, not its data.
+- **k-NN and the Random Forest show diminishing returns** (the Random Forest gains 9 steps from
+  the first doubling, 2.3 from the last). **LightGBM shows no plateau**: its last doubling adds
+  the most (+7.3 steps).
+- **More data reduces the bounce slowdown for LightGBM only.** k-NN's slowdown grows with data,
+  not yet explained; the Random Forest's has no clear trend.
+- The 3 repeats agree within a few steps on the horizon, so the trends are not chance.
+
 *Other experiments to be filled in as they complete.*
