@@ -84,6 +84,37 @@ the models on what matters. It shows where the rollout will be tested: the large
 (0.03 – 0.04) are rare, and the velocity errors, small as they are, are fed back at every
 imagined step. Whether LightGBM's single-step lead survives a long rollout is experiment E5.
 
+## Rollout and imagination horizon
+
+Run by `src/world_model/rollout.py` (`python -m world_model.rollout`): 1,000 start states drawn
+from the test episodes (seed 0), each imagined for 300 steps with the paddle moves really played.
+A start state qualifies only if its episode lasts 300 more steps, so long rallies are
+over-represented. Horizon = steps before the imagined ball is further than the threshold from
+the real ball. `keep_velocity` is the rule-based baseline (the ball never bounces). Full tables:
+`results/rollout_summary.csv`, `results/rollout_horizons.csv`; analysis in
+`notebooks/03_rollout_horizon.ipynb`.
+
+| Model | Median horizon at 0.02 | at 0.05 | at 0.1 | 25th – 75th pct at 0.05 |
+|---|---|---|---|---|
+| keep_velocity | 31 | 32 | 35 | 17 – 50 |
+| Linear regression | 8 | 14 | 21 | 11 – 19 |
+| k-NN | 26 | 41 | 54 | 24 – 59 |
+| Random Forest | 40 | 52 | 66 | 33 – 76 |
+| LightGBM | 51 | 71 | 99 | 45 – 103 |
+
+At most 1.6 % of rollouts (LightGBM, threshold 0.1) never crossed the threshold within 300 steps.
+
 ## Findings
 
-*To be filled in as experiments complete.*
+### E1 and E5, first answers (rollout above)
+
+- LightGBM imagines furthest, then the Random Forest; linear regression is last at every
+  threshold. k-NN beats the keep-velocity rule at 0.05 and 0.1 but not at 0.02.
+- Linear regression drifts **before** the first real bounce in 79 % of rollouts: its small
+  free-flight error accumulates. The trees survive the first bounce (Random Forest a median of
+  14 steps past it, LightGBM 32), so for them the first bounce does not set the horizon.
+- The single-step ranking does not predict the rollout ranking: k-NN has the worst single-step
+  average but the third-longest horizon at 0.05.
+
+
+*Other experiments to be filled in as they complete.*
