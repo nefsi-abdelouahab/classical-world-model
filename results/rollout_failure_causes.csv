@@ -1,0 +1,26 @@
+model,cause,share
+keep_velocity,wrong direction (x),0.81
+keep_velocity,wrong direction (y),0.159
+keep_velocity,wrong direction (x and y),0.031
+keep_velocity,right direction,0.0
+keep_velocity,never crossed,0.0
+linear,wrong direction (x),0.103
+linear,wrong direction (y),0.209
+linear,wrong direction (x and y),0.008
+linear,right direction,0.68
+linear,never crossed,0.0
+knn,wrong direction (x),0.206
+knn,wrong direction (y),0.202
+knn,wrong direction (x and y),0.007
+knn,right direction,0.585
+knn,never crossed,0.0
+random_forest,wrong direction (x),0.006
+random_forest,wrong direction (y),0.041
+random_forest,wrong direction (x and y),0.0
+random_forest,right direction,0.951
+random_forest,never crossed,0.002
+lightgbm,wrong direction (x),0.003
+lightgbm,wrong direction (y),0.036
+lightgbm,wrong direction (x and y),0.0
+lightgbm,right direction,0.959
+lightgbm,never crossed,0.002
