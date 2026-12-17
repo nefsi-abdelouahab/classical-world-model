@@ -117,4 +117,29 @@ At most 1.6 % of rollouts (LightGBM, threshold 0.1) never crossed the threshold 
   average but the third-longest horizon at 0.05.
 
 
+### E4: what a bounce does to the imagined ball
+
+Run by `src/world_model/bounces.py` (`python -m world_model.bounces`) on the test episodes and on
+the same 1,000 rollouts as above. Tables: `results/bounce_single_step.csv`,
+`results/bounce_rollout_distortion.csv`, `results/rollout_failure_causes.csv`; analysis in
+`notebooks/04_bounce_errors.ipynb`. In the real game the ball's speed and path angle never
+change, so any change in them is model error.
+
+| Model | Speed bias after one paddle bounce | Median speed error in rollout, after 1 / 2 / 4+ imagined bounces | Rollouts ending with the ball going the right way |
+|---|---|---|---|
+| Linear regression | −8.6 % | 49 % / 55 % / 69 % (already 28 % before any) | 68.0 % |
+| k-NN | −39.0 % | 69 % / 77 % / 78 % | 58.5 % |
+| Random Forest | −29.3 % | 31 % / 41 % / 38 % | 95.1 % |
+| LightGBM | −12.8 % | 12 % / 27 % / 48 % | 95.9 % |
+
+- **A bounce distorts the speed, always as a slowdown.** In free flight the trees keep the speed
+  within 1 %; after one paddle bounce every model predicts a slower ball.
+- **Likely cause: averaging.** Near a paddle a model cannot always tell whether the bounce happens
+  on this step or the next, and averaging `+v` with `−v` pulls the velocity toward zero. The
+  bluntest averager (k-NN) slows the ball most.
+- **In a rollout the slowdown accumulates** with every imagined bounce (LightGBM: 12 % after one,
+  48 % after four or more).
+- **This is what ends the trees' rollouts**, not a wrong direction: 95–96 % of their rollouts end
+  with the imagined ball still going the right way.
+
 *Other experiments to be filled in as they complete.*
