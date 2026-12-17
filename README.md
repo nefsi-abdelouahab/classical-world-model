@@ -14,8 +14,8 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 
 ## Status
 
-🚧 **In progress.** The Pong environment, data recording and the four classical models are done; the
-imagined rollout comes next.
+🚧 **In progress.** The environment, data, four classical models and the imagined rollout are done;
+the experiments E2 to E6 come next.
 
 ## How it works
 
