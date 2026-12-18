@@ -236,3 +236,35 @@ For reference, keep_velocity reaches 22 / 17 and linear regression 13 / 11 in th
   the main test. It is not an established improvement.
 
 *All six experiments are done.*
+
+## Neural-network reference
+
+A point of comparison only, never the subject of the project. Run by `src/world_model/neural.py`
+(`python -m world_model.neural --epochs 150`, about 13 minutes; needs `pip install -e
+".[reference]"`), scored with the same start states and speed sweep as E6. Analysis in
+`notebooks/08_neural_reference.ipynb`.
+
+An MLP (8 → 128 → 128 → 6, ReLU) predicting `next_state - state` from standardised inputs and
+targets. Adam, cosine learning rate, batches of 4,096, one fixed setting with no tuning, three
+seeds. A first run of 30 epochs was still learning when the learning rate reached zero, so the
+reference is the 150-epoch run; both are kept (`results/neural_e30_*.csv`,
+`results/neural_e150_*.csv`).
+
+| Model | One-step ball error | Speed bias at a paddle bounce | Median horizon (0.05) | Horizon in the 0.025–0.030 band |
+|---|---|---|---|---|
+| LightGBM | 0.000102 | −12.8 % | 71 | 7 |
+| hybrid (E6) | 0.000061 | −12.1 % | 67 | 20 |
+| Network, 150 epochs (3 seeds) | 0.00027–0.00032 | −16 % to −17 % | 39 / 39 / 39.5 | 19 / 19 / 19.5 |
+| Network, 30 epochs (3 seeds) | 0.00052–0.00055 | −49 % to −55 % | 28 / 29 / 30 | 13–16 |
+
+- **LightGBM clearly beats the reference network on the main test** (71 against 39 steps); the
+  network lands between keep_velocity (32) and k-NN (41), and outlasts LightGBM on under one
+  start in ten.
+- **Training time mattered:** the 30-epoch network was half-trained, and reporting it alone
+  would have flattered the classical models.
+- **The network has no ceiling.** At 0.025–0.030 it moves the ball by about 98 % of its real
+  speed in free flight (LightGBM about 75 %) and keeps 19 steps, level with the hybrid.
+- **Limits:** one small untuned network, and its loss was still falling slowly (about 4 % between
+  epochs 120 and 150). The result is "a small untuned network does not beat LightGBM here", not
+  "classical models beat neural networks".
+

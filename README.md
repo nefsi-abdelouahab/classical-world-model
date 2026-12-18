@@ -15,8 +15,7 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 ## Status
 
 🚧 **In progress.** The environment, data, four classical models and the imagined rollout are done;
-experiments E1 to E6 are done (E6: four fixes tried on LightGBM); the neural-network reference
-and the demo come next.
+experiments E1 to E6 and the neural-network reference are done; the interactive demo comes next.
 
 ## How it works
 
