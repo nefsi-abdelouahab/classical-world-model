@@ -74,12 +74,18 @@ class KeepVelocity:
         return nxt
 
 
-def pick_starts(dataset: Dataset, n_starts: int, steps: int, seed: int = 0) -> np.ndarray:
+def pick_starts(
+    dataset: Dataset,
+    n_starts: int,
+    steps: int,
+    seed: int = 0,
+    episodes: np.ndarray | None = None,
+) -> np.ndarray:
     """Row indices of start states, drawn at random from the test episodes only.
 
     A row qualifies if its episode has at least `steps` rows from it onwards. Long rallies are
     therefore over-represented: that is the price of comparing every rollout with the real game
-    over its full length.
+    over its full length. `episodes`, if given, further restricts the draw to those episodes.
     """
     ids = dataset.episode_id
     if ids[0] != 0 or not np.all(np.isin(np.diff(ids), (0, 1))):
@@ -87,7 +93,10 @@ def pick_starts(dataset: Dataset, n_starts: int, steps: int, seed: int = 0) -> n
     last_row = np.flatnonzero(np.diff(dataset.episode_id, append=-1))
     episode_end = last_row[dataset.episode_id]
     remaining = episode_end - np.arange(len(dataset.episode_id)) + 1
-    candidates = np.flatnonzero(dataset.is_test() & (remaining >= steps))
+    allowed = dataset.is_test() & (remaining >= steps)
+    if episodes is not None:
+        allowed &= np.isin(ids, episodes)
+    candidates = np.flatnonzero(allowed)
     if len(candidates) < n_starts:
         raise ValueError(f"only {len(candidates)} test rows have {steps} steps left")
     rng = np.random.default_rng(seed)

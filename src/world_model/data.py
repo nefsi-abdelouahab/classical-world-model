@@ -150,19 +150,28 @@ def record_dataset(
     test_fraction: float = 0.2,
     config: PongConfig | None = None,
     policy: RecordingPolicy | None = None,
+    speed_range: tuple[float, float] | None = None,
 ) -> Dataset:
-    """Record `n_episodes` episodes, with speeds from the training range only.
+    """Record `n_episodes` episodes, with speeds from the training range unless told otherwise.
 
     The same arguments always give the same dataset: the seed feeds separate random streams for
-    the game, the policy and the split, so changing one never shifts the others.
+    the game, the policy, the split and the speeds, so changing one never shifts the others.
+    `speed_range`, if given, draws each episode's speed uniformly from it instead of from
+    `config.train_speed_range`; experiment E3 uses it to record speeds the models never saw.
     """
     config = config or PongConfig()
     policy = policy or RecordingPolicy()
-    env_seed, policy_seed, split_seed = np.random.SeedSequence(seed).spawn(3)
+    # Spawned children depend only on their position, so adding the fourth stream left the
+    # first three, and every dataset recorded before it, unchanged.
+    env_seed, policy_seed, split_seed, speed_seed = np.random.SeedSequence(seed).spawn(4)
     env = PongEnv(config, seed=int(env_seed.generate_state(1)[0]))
     policy_rng = np.random.default_rng(policy_seed)
 
-    episodes = [record_episode(env, policy, policy_rng) for _ in range(n_episodes)]
+    if speed_range is None:
+        speeds: list[float | None] = [None] * n_episodes
+    else:
+        speeds = list(np.random.default_rng(speed_seed).uniform(*speed_range, n_episodes))
+    episodes = [record_episode(env, policy, policy_rng, speed) for speed in speeds]
     lengths = [len(ep.states) for ep in episodes]
     return Dataset(
         states=np.concatenate([ep.states for ep in episodes]),

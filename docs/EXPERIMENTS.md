@@ -165,4 +165,32 @@ episodes and 1,000 rollout start states. Table: `results/data_size.csv`; analysi
   not yet explained; the Random Forest's has no clear trend.
 - The 3 repeats agree within a few steps on the horizon, so the trends are not chance.
 
+### E3: ball speeds never seen in training
+
+Run by `src/world_model/speed_generalization.py` (`python -m world_model.speed_generalization`,
+about 1.5 minutes): 1,000 new episodes (seed 1) with speeds spread over 0.010–0.030, scored by the
+models trained on 0.010–0.020. Rollouts are 150 steps (faster balls end episodes sooner), from 250
+start states per speed band. Because a faster ball travels further per step, rollouts are also
+compared by **distance imagined** = horizon × speed. Tables: `results/speed_single_step.csv`,
+`results/speed_rollouts.csv`; analysis in `notebooks/06_unseen_speeds.ipynb`.
+
+| Model | Median horizon (steps), bands 0.010–0.015 / 0.015–0.020 / 0.020–0.025 / 0.025–0.030 | Median distance imagined | Lost before the first bounce |
+|---|---|---|---|
+| keep_velocity | 33 / 27 / 22 / 17 | 0.40 / 0.46 / 0.51 / 0.47 | (always, by design) |
+| Linear regression | 14 / 13 / 13 / 11 | 0.17 / 0.23 / 0.28 / 0.29 | 80 / 78 / 70 / 61 % |
+| k-NN | 46.5 / 29 / 12 / 6 | 0.56 / 0.50 / 0.27 / 0.16 | 8 / 8 / 59 / 78 % |
+| Random Forest | 56 / 36 / 13 / 6 | 0.70 / 0.63 / 0.31 / 0.16 | 0 / 0 / 42 / 76 % |
+| LightGBM | 70.5 / 57 / 21 / 7 | 0.89 / 0.97 / 0.44 / 0.19 | 0 / 0 / 27 / 69 % |
+
+- **Trees and k-NN cannot extrapolate.** In free flight they move the ball at most about 0.020
+  per step, the fastest speed they saw, whatever its real speed; their free-flight error grows
+  from about 0.0001 to 0.006–0.008 in the fastest band. They keep the velocity numbers but
+  under-move the position.
+- **Linear regression extrapolates.** Its free-flight error barely changes (0.00029 → 0.00037),
+  and in the fastest band it becomes the best learned model (11 steps against 6–7).
+- **LightGBM falls from first to near last**, and below the keep_velocity baseline in both unseen
+  bands.
+- **Two different failure modes.** Inside the training range the trees fail at bounces (E4);
+  outside it they fail in free flight, before the first bounce in 69–78 % of rollouts.
+
 *Other experiments to be filled in as they complete.*
