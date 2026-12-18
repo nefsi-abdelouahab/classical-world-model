@@ -188,8 +188,9 @@ compared by **distance imagined** = horizon × speed. Tables: `results/speed_sin
   under-move the position.
 - **Linear regression extrapolates.** Its free-flight error barely changes (0.00029 → 0.00037),
   and in the fastest band it becomes the best learned model (11 steps against 6–7).
-- **LightGBM falls from first to near last**, and below the keep_velocity baseline in both unseen
-  bands.
+- **LightGBM loses its lead.** In the fastest band it falls from first to the level of k-NN and
+  the Random Forest (7 steps against 6), behind linear regression (11), and in both unseen bands
+  below the keep_velocity baseline.
 - **Two different failure modes.** Inside the training range the trees fail at bounces (E4);
   outside it they fail in free flight, before the first bounce in 69–78 % of rollouts.
 
