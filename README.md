@@ -15,7 +15,7 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 ## Status
 
 🚧 **In progress.** The environment, data, four classical models and the imagined rollout are done;
-experiments E2 (data size) and E4 (bounces) are done; E3 and E6 come next.
+experiments E2 (data size), E3 (unseen speeds) and E4 (bounces) are done; E6 comes next.
 
 ## How it works
 
