@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: "Classical World Model: How long can classical machine learning imagine a game of Pong?"
+message: "If you use this software or report, please cite it as below."
+type: software
+authors:
+  - family-names: "Nefsi"
+    given-names: "Abdelouahab"
+version: "1.0.0"
+date-released: "2026-12-18"
+license: MIT
+url: "https://github.com/nefsi-abdelouahab/classical-world-model"
+repository-code: "https://github.com/nefsi-abdelouahab/classical-world-model"
+abstract: >-
+  A world model for a minimal Pong game built with classical machine learning
+  (linear regression, k-NN, Random Forest and LightGBM) instead of neural
+  networks. Each model imagines the game autoregressively, and the imagination
+  horizon measures how many steps it stays within 5 % of the field of the real
+  ball. The project includes six experiments, a neural-network reference, an
+  interactive Streamlit demo and a full report.
+keywords:
+  - world models
+  - machine learning
+  - autoregressive rollout
+  - LightGBM
+  - extrapolation
+# doi: "10.5281/zenodo.XXXXXXX"  # add once the release is archived on Zenodo
