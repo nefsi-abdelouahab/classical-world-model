@@ -1,5 +1,7 @@
 # Classical World Model
 
+[![DOI](https://zenodo.org/badge/github/1495105981.svg)](https://doi.org/10.5281/zenodo.25400845)
+
 **Can a world model work without neural networks?**
 
 This project trains classical machine learning models to learn how a simple game of Pong works,
