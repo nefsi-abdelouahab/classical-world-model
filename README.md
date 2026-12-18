@@ -15,7 +15,8 @@ Random Forest and Gradient Boosting, and we look for the exact point where they 
 ## Status
 
 🚧 **In progress.** The environment, data, four classical models and the imagined rollout are done;
-experiments E1 to E6 and the neural-network reference are done; the interactive demo comes next.
+experiments E1 to E6, the neural-network reference and the interactive demo are done; the final
+write-up of the findings comes next.
 
 ## How it works
 
@@ -59,6 +60,28 @@ source .venv/bin/activate
 pip install -e ".[dev]"          # core + tests and linting
 pip install -e ".[reference]"    # optional: PyTorch, for the neural-network reference
 ```
+
+### Run the demo
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+The page shows the real game and the game a model imagines, side by side, and where the two
+balls part. Pick a model, a ball speed (above 0.020 the models never saw it) and a game.
+
+It uses the trained models in `models/`. To get exactly the models the experiments measured,
+record the data and train them first:
+
+```bash
+python -m world_model.data --episodes 2000 --seed 0
+python -m world_model.train
+python -m world_model.neural --epochs 150   # optional, needs the reference extra
+```
+
+Without them (a fresh copy, for instance) the page trains each classical model on a smaller
+dataset the first time it is picked, and says that this is not the measured model. The hybrid
+model from E6 is trained the first time it is picked either way (about two minutes).
 
 ## Tech stack
 
