@@ -20,6 +20,8 @@ repeated from a seed.
 
 ## Answer in short
 
+The full write-up is the report: [docs/report/report.pdf](docs/report/report.pdf).
+
 - **LightGBM imagines furthest:** a median of **71 steps** before its ball is 5 % of the field
   away from the real one, against 32 for a rule that simply keeps the ball's velocity.
 - **Bounces are where the models break,** not free flight. At every bounce they slow the ball a
@@ -91,7 +93,8 @@ LightGBM does not: its last doubling of the data added the most (+7.3 steps).
 ![Horizon by ball speed](results/figures/speed_horizon.png)
 
 The models were trained on speeds 0.010–0.020 (the white area). Above that, the trees and k-NN
-never move the ball more than about 0.020 per step, so they fall behind it in free flight. In the
+level off near the fastest speed they saw (k-NN and the Random Forest at about 0.020 per step,
+LightGBM at most about 0.024), so they fall behind the ball in free flight. In the
 fastest band LightGBM keeps 7 steps, linear regression 11, and the keep_velocity rule 17.
 
 ### Fixes (E6)

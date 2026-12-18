@@ -182,8 +182,9 @@ compared by **distance imagined** = horizon × speed. Tables: `results/speed_sin
 | Random Forest | 56 / 36 / 13 / 6 | 0.70 / 0.63 / 0.31 / 0.16 | 0 / 0 / 42 / 76 % |
 | LightGBM | 70.5 / 57 / 21 / 7 | 0.89 / 0.97 / 0.44 / 0.19 | 0 / 0 / 27 / 69 % |
 
-- **Trees and k-NN cannot extrapolate.** In free flight they move the ball at most about 0.020
-  per step, the fastest speed they saw, whatever its real speed; their free-flight error grows
+- **Trees and k-NN cannot extrapolate.** In free flight they level off near the fastest speed
+  they saw, whatever the ball's real speed (k-NN and the Random Forest at about 0.020 per step,
+  LightGBM at most about 0.024); their free-flight error grows
   from about 0.0001 to 0.006–0.008 in the fastest band. They keep the velocity numbers but
   under-move the position.
 - **Linear regression extrapolates.** Its free-flight error barely changes (0.00029 → 0.00037),

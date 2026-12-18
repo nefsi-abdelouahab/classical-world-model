@@ -1,0 +1,564 @@
+% Classical World Model: full report.
+% Build from this folder:  latexmk -pdf report.tex   (or pdflatex twice)
+% Figures are read from ../../results/figures, where the experiments write them.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{url}
+
+\graphicspath{{../../results/figures/}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\fig}[3]{%
+  \begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=#2\linewidth]{#1}
+    \caption{#3}
+  \end{figure}}
+
+\title{\textbf{Classical World Model}\\[4pt]
+  \large How long can classical machine learning imagine a game of Pong?}
+\author{Nefsi Abdelouahab\\
+  \small\url{https://github.com/nefsi-abdelouahab/classical-world-model}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+World models are usually built with neural networks. This project asks whether classical machine
+learning can play the same role. Four models (linear regression, $k$-nearest neighbours, Random
+Forest and LightGBM) learn the dynamics of a minimal Pong game from about one million recorded
+steps. Each then imagines the game on its own: every prediction becomes its next input. The
+\emph{imagination horizon} is the number of steps before the imagined ball is more than 5\,\% of
+the field away from the real one, measured on 1{,}000 start states from unseen episodes.
+LightGBM imagines furthest, with a median of 71 steps against 32 for a rule that keeps the ball's
+velocity. The rollouts end at bounces, where every model slows the ball slightly, and the error
+adds up from one bounce to the next. At ball speeds never seen in training, the tree models
+collapse to about 7 steps because they cannot extrapolate. A hybrid of linear regression and
+LightGBM removes that ceiling (20 steps), while two published fixes for compounding error made
+things worse. A small, untuned neural network reaches 39 steps, but it has no speed ceiling.
+Every number in this report comes from a run that can be repeated from a seed.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+
+A \emph{world model} learns how an environment behaves by watching it, then predicts what
+happens next without seeing the environment again. Run repeatedly, with every prediction fed back
+as the next input, it \emph{imagines} the environment forward in time. Agents can then plan, or
+even learn to act, inside that imagination \cite{ha2018,hafner2020}. Such models are almost
+always neural networks.
+
+Classical machine learning (linear models, nearest neighbours, tree ensembles) is cheaper to
+train, easier to inspect, and often strong on tabular data. Whether it can serve as a world model
+is less clear. A world model is judged not on one prediction but on a long chain of them, and a
+small error repeated at every step can grow into a large one.
+
+\paragraph{Core question.} \emph{How many steps can classical machine learning imagine a world
+before it falls apart, and what extends that horizon?}
+
+To answer it precisely, the world is deliberately simple: a game of Pong whose physics is known
+exactly, so every imagined step can be compared with the truth. The project is experimental and
+educational. Its aim is a fair, honest comparison, and an understanding of \emph{where} and
+\emph{why} the models fail, more than a high score.
+
+\paragraph{Contributions.}
+\begin{itemize}
+  \item A reproducible pipeline: environment, recorder, four classical models, autoregressive
+        rollout and a horizon metric, with unit tests.
+  \item Six experiments (E1--E6) on the horizon, the effect of bounces, the amount of data,
+        unseen speeds and four fixes, plus a neural-network reference.
+  \item A diagnosis of the two failure modes (a slowdown at bounces, and a speed ceiling outside
+        the training range), and a hybrid model that removes the second one.
+  \item An interactive demo showing the real and the imagined game side by side.
+\end{itemize}
+
+%=====================================================================
+\section{The environment}
+
+The field is normalised to $[0,1]$ on both axes. Walls bound the top and the bottom. The left and
+right ends are open, guarded by paddles of height $0.2$ on the lines $x=0$ and $x=1$. A state
+holds six numbers:
+\[
+  s = (\,x,\; y,\; v_x,\; v_y,\; p_\text{left},\; p_\text{right}\,),
+\]
+the ball position, the ball velocity and the two paddle centres. Each step, each paddle moves
+down, stays or moves up ($a \in \{-1,0,+1\}$, by $0.03$). Then the ball moves by its velocity.
+It reflects off a wall ($v_y \to -v_y$), or off a paddle that covers it ($v_x \to -v_x$). An
+episode ends when the ball gets past a paddle (a \emph{miss}), or after 1{,}000 steps. There is
+no re-serve, because a re-serve is a jump that no physics explains.
+
+Two choices keep the experiments clean. A paddle bounce reflects $v_x$ only, so \textbf{the ball
+keeps the same speed for the whole episode}. Speed is therefore a clean property of an episode,
+and any change in it during a rollout is model error. Training speeds are drawn from
+$0.010$--$0.020$ field widths per step; $0.025$--$0.030$ is never used in training and is
+reserved for experiment E3.
+
+%=====================================================================
+\section{Data}
+
+\subsection{Recording}
+The paddles are played by a scripted policy. Each paddle aims at the ball's height with Gaussian
+noise ($\sigma=0.05$). With probability $0.02$ per step it starts a \emph{lapse}, a geometric
+number of steps (mean 15) of random moves. A perfect policy would never miss and would show the
+models no misses at all, which is why the noise and lapses are there. With seed 0, the recorder
+plays 2{,}000 episodes:
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{lr}
+\toprule
+Episodes & 2{,}000 \\
+Steps (rows) & 997{,}283 \\
+Episode length, median (min--max) & 418.5 (27--1{,}000) \\
+Episodes ending with a miss & 78.3\,\% \\
+Paddle moves: up / still / down & 39\,\% / 21\,\% / 39\,\% \\
+\bottomrule
+\end{tabular}
+\caption{The recorded dataset (seed 0).}
+\end{table}
+
+\subsection{What the data study showed}
+Notebook \code{01\_data\_exploration} studied the data before any model was written. Each
+observation led to a decision in the code.
+
+\begin{itemize}
+  \item \textbf{Almost every step is easy.} 98.1\,\% of steps are free flight. Bounces off a wall
+        (0.46\,\%), bounces off a paddle (1.24\,\%) and misses (0.16\,\%) make up the rest. An
+        average error is therefore dominated by the easy steps, so errors are also reported
+        \emph{by event}.
+  \item \textbf{The change in state is small and almost linear.} In free flight, the change in
+        position equals the velocity exactly (Figure~\ref{fig:delta}). The models therefore
+        predict the change $\Delta s = s_{t+1} - s_t$, not $s_{t+1}$. A model that has learned
+        nothing then predicts ``nothing moves'', which is a far smaller error than an arbitrary
+        state.
+  \item \textbf{Two rule-based references.} ``Nothing moves'' has a mean ball error of $0.01439$
+        per step. ``The ball keeps its velocity'' has $0.00021$: it is exact in free flight and
+        wrong at every bounce. A learned model is only worth having if it does better than this
+        rule \emph{at bounces}.
+  \item \textbf{Consecutive steps are near duplicates.} Two consecutive rows are $0.043$ apart,
+        two random rows $0.66$. A split by row lets test steps sit next to their training
+        neighbours. Here the leak was small: $k$-NN scored $0.00116$ with a row split against
+        $0.00133$ with an episode split, about 13\,\%. The data is still \textbf{split by
+        episode}: 400 test episodes (200{,}824 rows) that no model ever trains on.
+\end{itemize}
+
+\fig{delta_vs_velocity.png}{0.85}{Change in ball position against ball velocity. Free-flight
+steps lie on the identity line; only bounces and misses leave it.\label{fig:delta}}
+
+%=====================================================================
+\section{Models and metrics}
+
+\subsection{Models}
+Every model receives the same eight features (the state and both paddle moves) and predicts the
+same six-dimensional target $\Delta s$. One fixed setting is used per model, with no tuning, so
+the comparison stays fair.
+
+\begin{itemize}
+  \item \textbf{Linear regression} (scikit-learn \cite{pedregosa2011}).
+  \item \textbf{$k$-NN}, $k=5$, on standardised features. Velocities are about 100 times smaller
+        than positions and would otherwise be ignored by the distance.
+  \item \textbf{Random Forest} \cite{breiman2001}. Each tree is trained on a 20\,\% sample,
+        because fully grown trees on 800{,}000 rows would need several gigabytes.
+  \item \textbf{LightGBM} \cite{ke2017}, gradient-boosted trees, 500 per output.
+  \item \textbf{keep\_velocity}, a rule and not a model. The ball keeps its velocity and never
+        bounces, and the paddles follow their moves.
+\end{itemize}
+
+\subsection{Rollout and imagination horizon}
+A rollout starts from one real state $s_0$. The model predicts $\hat s_1$, then $\hat s_2$ from
+$\hat s_1$, and so on. Its own predictions, not the real states, are its inputs. The paddle moves
+are the ones really played, so the imagined and the real game receive the same actions and any
+difference comes from the model alone. The drift after $t$ steps is the distance between the
+imagined and the real ball:
+\[
+  d_t = \bigl\lVert (\hat x_t, \hat y_t) - (x_t, y_t) \bigr\rVert .
+\]
+The \textbf{imagination horizon} is the number of steps before $d_t$ first exceeds a threshold
+$\tau$. The main threshold is $\tau = 0.05$ (5\,\% of the field); $0.02$ and $0.1$ check that the
+conclusions do not depend on it. The horizon is measured on 1{,}000 start states drawn from the
+test episodes, each rolled out for 300 steps, and is reported as a distribution. A start state
+qualifies only if its episode lasts 300 more steps, so long rallies are over-represented.
+
+%=====================================================================
+\section{Results}
+
+\subsection{One step}
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Mean & Median & 99th pct & Max & Fit time \\
+\midrule
+Linear regression & 0.00049 & 0.00027 & 0.0081 & 0.038 & 0.6 s \\
+$k$-NN            & 0.00097 & 0.00065 & 0.0079 & 0.036 & 1.9 s \\
+Random Forest     & 0.00027 & 0.00014 & 0.0030 & 0.031 & 29.6 s \\
+LightGBM          & 0.00010 & 0.00004 & 0.0020 & 0.029 & 59.8 s \\
+\bottomrule
+\end{tabular}
+\caption{Ball position error after one step, on the 200{,}824 test rows (field units).}
+\end{table}
+
+On one step every model is far below the horizon threshold, so this table cannot rank the models
+on what matters. Figure~\ref{fig:byevent} shows where the error comes from. In free flight, the
+keep-velocity rule is exact and no model beats it. At wall and paddle bounces the two tree models
+are clearly better than linear regression and $k$-NN. At misses, the trees often predict a bounce
+that does not happen.
+
+\fig{single_step_error_by_event.png}{0.85}{Mean one-step ball error by event (log scale).
+\label{fig:byevent}}
+
+\subsection{E1, E5: the imagination horizon}
+
+\fig{rollout_example_paths.png}{1.0}{One rollout of 150 steps from the green dot. Black: the real
+ball. Dashed: the imagined ball.\label{fig:paths}}
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{lrrrc}
+\toprule
+Model & $\tau=0.02$ & $\tau=0.05$ & $\tau=0.1$ & 25th--75th pct at 0.05 \\
+\midrule
+keep\_velocity    & 31 & 32 & 35 & 17--50 \\
+Linear regression & 8  & 14 & 21 & 11--19 \\
+$k$-NN            & 26 & 41 & 54 & 24--59 \\
+Random Forest     & 40 & 52 & 66 & 33--76 \\
+LightGBM          & \textbf{51} & \textbf{71} & \textbf{99} & 45--103 \\
+\bottomrule
+\end{tabular}
+\caption{Median imagination horizon in steps, over 1{,}000 rollouts. At most 1.6\,\% of rollouts
+never crossed the threshold within 300 steps.}
+\end{table}
+
+\fig{rollout_horizon_boxplot.png}{0.85}{Distribution of the horizon at $\tau=0.05$.}
+
+\begin{itemize}
+  \item \textbf{LightGBM imagines furthest}, then the Random Forest. Linear regression is last at
+        every threshold. The order of the four models is the same at all three thresholds; at
+        $0.02$, $k$-NN falls below the keep-velocity rule.
+  \item \textbf{The single-step ranking does not predict the rollout ranking} (E5). $k$-NN has the
+        worst single-step average but the third-longest horizon.
+  \item \textbf{Linear regression drifts before the first bounce} in 79\,\% of rollouts. Its small
+        free-flight error accumulates. The trees survive the first bounce (Random Forest a median
+        of 14 steps past it, LightGBM 32), so for them the first bounce does not set the horizon.
+        The initial hypothesis, that every model is lost at its first bounce, was only half
+        right.
+\end{itemize}
+
+\fig{rollout_horizon_vs_first_bounce.png}{1.0}{Horizon against the step of the first real
+bounce. On the dashed line the horizon equals the first bounce; points above it survived the
+first bounce.}
+
+\subsection{E4: what a bounce does to the imagined ball}
+
+In the real game the ball's speed and path angle never change, so any change in them is model
+error. That error can be measured at every step, even after the imagined ball has lost the real
+one.
+
+\begin{table}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrcr}
+\toprule
+Model & Speed bias, one paddle bounce & Rollout speed error after 1 / 2 / 4+ bounces & Right direction at the end \\
+\midrule
+Linear regression & $-8.6$\,\%  & 49 / 55 / 69\,\% & 68.0\,\% \\
+$k$-NN            & $-39.0$\,\% & 69 / 77 / 78\,\% & 58.5\,\% \\
+Random Forest     & $-29.3$\,\% & 31 / 41 / 38\,\% & 95.1\,\% \\
+LightGBM          & $-12.8$\,\% & 12 / 27 / 48\,\% & 95.9\,\% \\
+\bottomrule
+\end{tabular}}
+\caption{Speed distortion at bounces. The last column is the share of rollouts that end with the
+imagined ball still moving in the right direction.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{A bounce distorts the speed, always as a slowdown.} In free flight the trees keep
+        the speed within 1\,\%. After one paddle bounce, every model predicts a slower ball.
+  \item \textbf{Likely cause: averaging.} Near a paddle a model cannot always tell whether the
+        bounce happens on this step or the next. A regression model predicts the average, and the
+        average of $+v$ and $-v$ is closer to zero. The bluntest averager, $k$-NN, slows the ball
+        most.
+  \item \textbf{In a rollout the slowdown accumulates} with every imagined bounce. LightGBM's speed
+        error is 12\,\% after one bounce and 48\,\% after four or more.
+  \item \textbf{This is what ends the trees' rollouts}, not a wrong direction. In 95--96\,\% of
+        their rollouts the imagined ball still goes the right way when it is lost; its speed or
+        angle is off.
+\end{itemize}
+
+\fig{bounce_rollout_distortion.png}{1.0}{Median speed error (left) and angle error (right) in
+rollouts, by number of imagined bounces so far.}
+
+\subsection{E2: more training data}
+
+Each model was trained on 50, 100, 200, 400, 800 and 1{,}600 episodes. The subsets were nested, so
+a bigger one only adds episodes, with 3 random draws per size below 1{,}600. All were scored on
+the same test episodes and start states.
+
+\begin{table}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+Model & Horizon at 50 / 200 / 800 / 1{,}600 episodes & Paddle speed bias, 50 $\to$ 1{,}600 \\
+\midrule
+Linear regression & 14.3 / 14.0 / 14.0 / 14.0 & $-8.5$\,\% $\to$ $-8.6$\,\% \\
+$k$-NN            & 21.7 / 32.7 / 38.3 / 41.0 & $-20.2$\,\% $\to$ $-39.0$\,\% \\
+Random Forest     & 28.0 / 43.0 / 49.7 / 52.0 & $-29.3$\,\% $\to$ $-29.3$\,\% \\
+LightGBM          & 52.3 / 56.0 / 63.7 / 71.0 & $-22.5$\,\% $\to$ $-12.8$\,\% \\
+\bottomrule
+\end{tabular}}
+\caption{Median horizon (mean over repeats) against training data.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{More data helps every model except linear regression}, whose limit is its form,
+        not its data.
+  \item \textbf{$k$-NN and the Random Forest show diminishing returns.} \textbf{LightGBM shows no
+        plateau}: its last doubling added the most (+7.3 steps).
+  \item \textbf{More data reduces the bounce slowdown for LightGBM only.} $k$-NN's slowdown
+        \emph{grows} with data; this is recorded as unexplained.
+  \item The three repeats agree within a few steps, so the trends are not chance.
+\end{itemize}
+
+\fig{data_size_horizon.png}{0.8}{Median horizon against the number of training episodes.}
+
+\subsection{E3: ball speeds never seen in training}
+
+1{,}000 new episodes (seed 1) were recorded with speeds spread over $0.010$--$0.030$ and scored by
+the models trained on $0.010$--$0.020$. Rollouts are 150 steps long, because faster balls end
+episodes sooner, and start from 250 states per speed band.
+
+\begin{table}[!htbp]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Model & Horizon in the 4 bands (steps) & Lost before the first bounce \\
+\midrule
+keep\_velocity    & 33 / 27 / 22 / 17   & (always, by design) \\
+Linear regression & 14 / 13 / 13 / 11   & 80 / 78 / 70 / 61\,\% \\
+$k$-NN            & 46.5 / 29 / 12 / 6  & 8 / 8 / 59 / 78\,\% \\
+Random Forest     & 56 / 36 / 13 / 6    & 0 / 0 / 42 / 76\,\% \\
+LightGBM          & 70.5 / 57 / 21 / 7  & 0 / 0 / 27 / 69\,\% \\
+\bottomrule
+\end{tabular}
+\caption{Bands $0.010$--$0.015$, $0.015$--$0.020$ (seen in training), $0.020$--$0.025$ and
+$0.025$--$0.030$ (never seen).}
+\end{table}
+
+\fig{speed_horizon.png}{0.85}{Median horizon by speed band. The shaded area was never seen in
+training.}
+
+\begin{itemize}
+  \item \textbf{Trees and $k$-NN cannot extrapolate.} In free flight they level off near the
+        fastest speed they saw, whatever the ball's real speed (Figure~\ref{fig:ceiling}):
+        $k$-NN and the Random Forest at about $0.020$ per step, LightGBM at most about $0.024$.
+        A tree predicts an average of training targets; a forest averages trees and boosting adds
+        them, so neither can go far beyond the targets it was trained on.
+  \item \textbf{Linear regression extrapolates.} Its free-flight error barely changes, and in the
+        fastest band it becomes the best learned model.
+  \item \textbf{LightGBM loses its lead.} In the fastest band it falls to the level of $k$-NN and
+        the Random Forest (7 steps against 6), behind linear regression (11) and below the
+        keep-velocity rule (17).
+  \item \textbf{There are two failure modes.} Inside the training range the trees fail at bounces
+        (E4). Outside it they fail in free flight, before the first bounce in 69--78\,\% of
+        rollouts.
+\end{itemize}
+
+\fig{speed_ceiling.png}{0.8}{Distance the ball is moved in one free-flight step against its real
+speed. $k$-NN and the trees level off near the largest speed seen in training; linear regression
+follows the dashed line.\label{fig:ceiling}}
+
+\subsection{E6: four fixes}
+
+Four fixes were applied to LightGBM, with the same settings, data and start states as before, and
+compared with a plain LightGBM retrained the same way:
+\begin{itemize}
+  \item \code{bounce\_weight}: bounce and miss steps count ten times in training.
+  \item \code{noise}: a copy of the data with noise on the ball inputs (0.005 on position, 0.001 on
+        velocity), with the real next states as targets.
+  \item \code{dad}: Data as Demonstrator \cite{venkatraman2015}, two rounds of imagining the
+        training episodes, pairing each imagined state (drift $\le 0.1$) with the real next state.
+  \item \code{hybrid}: linear regression, plus a LightGBM fitted to its residuals.
+\end{itemize}
+One fix was rejected on purpose: resetting the imagined speed after every step. It would remove
+the slowdown, but it would hand the model a law of physics instead of letting it learn one, which
+defeats the purpose of the project.
+
+\begin{table}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrcc}
+\toprule
+Model & One-step error & Paddle bias & Horizon & Diff., 95\,\% range & Unseen bands \\
+\midrule
+LightGBM        & 0.000102 & $-12.8$\,\% & 71 &              & 21 / 7 \\
+bounce\_weight  & 0.000111 & $-8.3$\,\%  & 70 & $-4$ to $+3$ & 20 / 7 \\
+noise           & 0.000395 & $-23.0$\,\% & 34 & $-40$ to $-33$ & 12 / 6 \\
+dad             & 0.002078 & $-13.1$\,\% & 19 & $-55$ to $-48$ & 11 / 5 \\
+hybrid          & 0.000061 & $-12.1$\,\% & 67 & $-8$ to $-1$ & \textbf{32 / 20} \\
+\bottomrule
+\end{tabular}}
+\caption{The fixes. Differences are paired, start state by start state, with bootstrap ranges.
+For reference, keep\_velocity reaches 22 / 17 and linear regression 13 / 11 in the unseen bands.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{No fix extends the horizon inside the training range.}
+  \item \textbf{\code{noise} and \code{dad} hurt.} The rows they add ask for moves the real game does
+        not make from those states. For \code{noise} the requested move differs from the real one
+        by a median 44\,\% of the ball's speed; for one \code{dad} row in ten, by more than a whole
+        step. In a fully observed, deterministic world, a state that is slightly off is simply
+        another valid state, not an error to steer back from. This is the most likely
+        explanation; it was not tested further.
+  \item \textbf{\code{hybrid} removes the speed ceiling.} In the fastest band it nearly triples
+        LightGBM's horizon (20 against 7), and it is the only learned model above the
+        keep-velocity rule, at a cost of a few steps inside the training range.
+  \item \textbf{\code{bounce\_weight} is mixed.} It reduces the paddle slowdown on one step, and it
+        gains steps in the seen bands of the E3 episodes, but nothing on the main test.
+\end{itemize}
+
+\fig{fixes_speed_horizon.png}{0.85}{Horizon by speed band for LightGBM, \code{bounce\_weight} and
+\code{hybrid}, with linear regression and keep\_velocity for reference. \code{noise} and
+\code{dad} are in the table above.}
+
+\subsection{A neural-network reference}
+
+The network is a point of comparison only. It is an MLP ($8 \to 128 \to 128 \to 6$, ReLU)
+predicting $\Delta s$ from standardised inputs and targets. It was trained with Adam, a cosine
+learning rate and batches of 4{,}096, with one fixed setting and no tuning, on three seeds, in
+PyTorch \cite{paszke2019}. A first run of 30 epochs was still learning when the learning rate
+reached zero, so the reference is a 150-epoch run. Both runs are kept.
+
+\begin{table}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Model & One-step error & Paddle bias & Horizon & Fastest band \\
+\midrule
+LightGBM                     & 0.000102        & $-12.8$\,\%        & 71           & 7 \\
+hybrid (E6)                  & 0.000061        & $-12.1$\,\%        & 67           & 20 \\
+Network, 150 epochs (3 seeds)& 0.00027--0.00032& $-16$ to $-17$\,\% & 39 / 39 / 39.5 & 19--19.5 \\
+Network, 30 epochs (3 seeds) & 0.00052--0.00055& $-49$ to $-55$\,\% & 28 / 29 / 30   & 13--16 \\
+\bottomrule
+\end{tabular}}
+\caption{The reference network against the best classical models.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{LightGBM clearly beats the reference network} (71 against 39 steps). The network
+        lands between keep\_velocity and $k$-NN and outlasts LightGBM on fewer than one start in
+        ten.
+  \item \textbf{Training length mattered.} The 30-epoch network was half-trained, and reporting it
+        alone would have flattered the classical models.
+  \item \textbf{The network has no speed ceiling.} At $0.025$--$0.030$ it moves the ball by about
+        98\,\% of its real speed in free flight (LightGBM about 75\,\%) and keeps 19 steps, level
+        with the hybrid. A ReLU network is piecewise linear, so its last linear piece continues
+        past the training range.
+\end{itemize}
+
+\fig{neural_loss.png}{0.75}{Training loss of the reference network, 30 and 150 epochs.}
+
+%=====================================================================
+\section{Discussion}
+
+\subsection{Answer to the core question}
+Classical machine learning can learn this world and imagine it for a useful length. LightGBM
+follows several bounces, about twice as long as a rule that cannot bounce. Two things limit it.
+Inside the training range, every bounce slows the imagined ball a little and the error compounds.
+Outside it, the tree models cannot move a ball faster than the fastest one they saw. What extended
+the horizon was not more tricks on the same model but a different form: a linear model for the
+general law, corrected by trees for the hard cases.
+
+\subsection{Lessons that carry beyond Pong}
+\begin{enumerate}
+  \item \textbf{Tree ensembles do not extrapolate.} Their prediction is an average of training
+        targets. Wherever deployment can reach values outside the training range (demand, load,
+        prices), a linear or hybrid component is needed.
+  \item \textbf{One-step accuracy does not guarantee multi-step accuracy.} In any autoregressive
+        forecast, small errors compound, and the ranking of models can change. Measure what the
+        model will actually be used for.
+  \item \textbf{Averages hide rare events.} 98\,\% of steps were easy and nearly all failure came
+        from the other 2\,\%. Errors should be broken down by type of case.
+  \item \textbf{Regression to the mean can produce impossible outputs.} When the future has two
+        distinct outcomes (bounce now or next step), their average is neither, here a slower
+        ball that the real game never produces.
+  \item \textbf{A fix is not general just because it is published.} Noise injection and Data as
+        Demonstrator address problems this world does not have, and they made the models worse.
+\end{enumerate}
+
+\subsection{Limitations}
+\begin{itemize}
+  \item \textbf{Pong is a very simple world}: six numbers, fully observed and deterministic. In
+        high-dimensional worlds such as images, neural networks have a clear advantage; these
+        results should not be generalised there without testing.
+  \item \textbf{One recording policy.} Other ways of playing could change what the models see near
+        the paddles.
+  \item \textbf{No tuning.} Each model has one fixed setting. Tuning could move individual results,
+        though it was avoided for every model alike.
+  \item \textbf{The neural reference is small and untuned}, and its loss was still falling slowly
+        (about 4\,\% between epochs 120 and 150). The result is ``a small untuned network does
+        not beat LightGBM here'', not ``classical models beat neural networks''.
+  \item \textbf{The horizon depends on its threshold.} The ranking was checked at three
+        thresholds, but the number of steps changes with them.
+\end{itemize}
+
+\subsection{Future work}
+Two directions follow naturally. The first is to learn the bounce as a decision (a classifier for
+``bounce on this step'') before regressing the motion, which targets the averaging directly. The
+second is to use the model as intended, training an agent inside its imagination, which would show
+whether a 71-step horizon is enough to learn to play. A Pong observed from pixels instead of
+coordinates would show where classical models stop being an option.
+
+%=====================================================================
+\section{Reproducibility}
+
+Everything is regenerated from seeds; data and trained models are never committed. With Python
+3.11+:
+
+\begin{verbatim}
+pip install -e ".[dev]"                        # add ".[reference]" for PyTorch
+python -m world_model.data --episodes 2000 --seed 0
+python -m world_model.train                    # four models, one-step table
+python -m world_model.rollout                  # E1, E5
+python -m world_model.bounces                  # E4
+python -m world_model.data_size                # E2  (about 30 min)
+python -m world_model.speed_generalization     # E3
+python -m world_model.fixes                    # E6  (about 15 min)
+python -m world_model.neural --epochs 150      # neural reference
+streamlit run app/streamlit_app.py             # interactive demo
+\end{verbatim}
+
+Each step has a notebook that explains it (\code{notebooks/01} to \code{08}), and the full tables
+are in \code{docs/EXPERIMENTS.md} and \code{results/}.
+
+%=====================================================================
+\begin{thebibliography}{9}
+\bibitem{ha2018} D. Ha and J. Schmidhuber. World models. \emph{arXiv:1803.10122}, 2018.
+\bibitem{hafner2020} D. Hafner, T. Lillicrap, J. Ba and M. Norouzi. Dream to control: learning
+  behaviors by latent imagination. \emph{ICLR}, 2020.
+\bibitem{venkatraman2015} A. Venkatraman, M. Hebert and J. A. Bagnell. Improving multi-step
+  prediction of learned time series models. \emph{AAAI}, 2015.
+\bibitem{breiman2001} L. Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001.
+\bibitem{ke2017} G. Ke et al. LightGBM: a highly efficient gradient boosting decision tree.
+  \emph{NeurIPS}, 2017.
+\bibitem{pedregosa2011} F. Pedregosa et al. Scikit-learn: machine learning in Python.
+  \emph{JMLR}, 12:2825--2830, 2011.
+\bibitem{paszke2019} A. Paszke et al. PyTorch: an imperative style, high-performance deep
+  learning library. \emph{NeurIPS}, 2019.
+\end{thebibliography}
+
+\end{document}
