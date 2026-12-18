@@ -49,8 +49,7 @@ REAL_COLOUR = "#1f4e79"
 IMAGINED_COLOUR = "#e07b00"
 FAIL_COLOUR = "#c0392b"
 TRAIL = 25
-DPI = 90
-"""Low enough that the page can redraw both fields several times a second while playing."""
+DPI = 90  # low enough that the page can redraw both fields several times a second while playing
 PLAY_STRIDE = 3
 
 
