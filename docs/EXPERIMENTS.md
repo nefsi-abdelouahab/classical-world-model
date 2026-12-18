@@ -194,4 +194,45 @@ compared by **distance imagined** = horizon × speed. Tables: `results/speed_sin
 - **Two different failure modes.** Inside the training range the trees fail at bounces (E4);
   outside it they fail in free flight, before the first bounce in 69–78 % of rollouts.
 
-*Other experiments to be filled in as they complete.*
+### E6: fixes
+
+Run by `src/world_model/fixes.py` (`python -m world_model.fixes`, about 15 minutes): four fixes
+applied to LightGBM, with the same settings, training episodes and 1,000 rollout start states as
+notebook 03, against a plain LightGBM retrained the same way. They are also scored on the E3 speed
+sweep. Tables: `results/fixes_single_step.csv`, `results/fixes_rollouts.csv`,
+`results/fixes_speed_rollouts.csv`; analysis in `notebooks/07_fixes.ipynb`.
+
+- `bounce_weight`: bounce and miss steps count 10 times in training.
+- `noise`: a copy of the data with noise on the ball inputs (0.005 on position, 0.001 on
+  velocity), while the targets stay the real next states.
+- `dad` (Data as Demonstrator): two rounds of imagining the training episodes, pairing each
+  imagined state (drift ≤ 0.1) with the real next state.
+- `hybrid`: linear regression, plus a LightGBM fitted to its residuals.
+
+Rejected on purpose: resetting the imagined speed after every step, which would hand the model a
+law of physics instead of letting it learn one.
+
+| Model | One-step ball error | Speed bias at a paddle bounce | Median horizon (0.05) | Difference from LightGBM, 95 % range | Horizon in the 0.020–0.025 / 0.025–0.030 bands |
+|---|---|---|---|---|---|
+| LightGBM | 0.000102 | −12.8 % | 71 | | 21 / 7 |
+| bounce_weight | 0.000111 | −8.3 % | 70 | −4 to +3 | 20 / 7 |
+| noise | 0.000395 | −23.0 % | 34 | −40 to −33 | 12 / 6 |
+| dad | 0.002078 | −13.1 % | 19 | −55 to −48 | 11 / 5 |
+| hybrid | 0.000061 | −12.1 % | 67 | −8 to −1 | **32 / 20** |
+
+For reference, keep_velocity reaches 22 / 17 and linear regression 13 / 11 in those bands.
+
+- **No fix extends the horizon on the main test.**
+- **`noise` and `dad` hurt.** Their new rows contradict the game: the move they ask for differs
+  from what the real game does from the same state by a median 44 % of the ball's speed for
+  `noise`, and by more than a whole step for one `dad` row in ten. In a fully observed world, a
+  state that is slightly off is another valid state, not an error to steer back from (most likely
+  explanation, not tested further).
+- **`hybrid` removes the speed ceiling.** In the fastest unseen band it nearly triples
+  LightGBM's horizon (20 against 7) and is the only learned model above keep_velocity, at a cost
+  of a few steps inside the training range.
+- **`bounce_weight` is mixed.** It reduces the paddle slowdown on one step and gains 11.5 and 6
+  steps in the two seen speed bands of the E3 episodes (95 % ranges above zero), but nothing on
+  the main test. It is not an established improvement.
+
+*All six experiments are done.*
