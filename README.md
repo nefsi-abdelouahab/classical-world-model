@@ -162,6 +162,18 @@ pip install -e ".[dev]"          # core + tests and linting
 pip install -e ".[reference]"    # optional: PyTorch, for the neural-network reference
 ```
 
+### Open the notebooks
+
+The notebooks run on a Jupyter kernel named `classical-world-model`, which points at the
+project's environment. Register it once per machine, with the environment active:
+
+```bash
+python -m ipykernel install --user --name classical-world-model --display-name "Python (classical-world-model)"
+```
+
+Then pick **Python (classical-world-model)** as the kernel. Without it, a notebook may start on
+another Python and fail with `No module named 'world_model'`.
+
 ### Run the demo
 
 ```bash
